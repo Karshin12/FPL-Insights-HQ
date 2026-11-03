@@ -1,64 +1,198 @@
 # FPL Insights HQ
 
-A data-driven Fantasy Premier League squad builder and analytics tool that helps managers make smarter transfer decisions with AI-powered recommendations and in-depth player statistics.
+FPL Insights HQ is a Fantasy Premier League analytics platform that predicts next-gameweek player points and generates optimized squads under official FPL constraints.
 
-#### 🔗 It's Live!: [fpl-insights-hq.onrender.com](https://fpl-insights-hq.onrender.com)
----
+The project combines a machine-learning forecasting pipeline, mathematical squad optimization, and an interactive Flask/JavaScript dashboard.
 
-## 🚀 Features
-
-* **Lineup Builder-** Construct your 15-man squad visually with a full pitch view, position constraints, and real-time budget tracking.
-* **AI Roster Recommendations-** Get intelligent squad suggestions optimised for predicted total points within your remaining budget.
-* **Advanced Player Filtering-** Filter by position, team, price ceiling, and sort by 15+ statistical categories.
-* **Comprehensive Stats-** Access xG, xA, xGI, xGC, ICT Index, Influence, Creativity, Threat, BPS, form rating, clean sheets, and more.
-* **Informed Scouting-** Identify penalty takers, free-kick specialists, and corner takers directly from the player panel via intuitive badges, no external cross-referencing needed.
-
-   - ⚽ Penalty Taker
-   - 🎯 Free-Kick Taker
-   - 🚩 Corner Taker
-   
-* **Live Budget Tracking-** Real-time remaining budget and squad value validation with overspend warnings.
-* **Expected Points Projection-** See predicted total points update dynamically as you build your squad.
-* **Substitute Management-** Manage your bench alongside your starting XI with full squad overview.
+### Live Application
+[fpl-insights-hq.onrender.com](https://fpl-insights-hq.onrender.com)
 
 ---
 
-## 🛠️ Tech Stack
+## Overview
+
+The platform uses historical player and fixture data to estimate expected points (xPts) for the upcoming gameweek.
+
+A Ridge Regression model generates player-level forecasts using 49 engineered features covering recent performance, expected goals and assists, playing time, fixture context, team strength, opponent strength, availability and FPL metrics.
+
+The resulting forecasts are passed to a PuLP mixed-integer optimization model that selects a 15-player squad, starting XI and captain while satisfying FPL budget, positional, formation and club constraints.
+
+---
+
+## Features
+
+- **Next-Gameweek xPts** — Generates player-level expected-point forecasts for the upcoming gameweek.
+- **Optimized Squad Recommendation** — Selects a 15-player squad, starting XI and captain using predicted points.
+- **Lineup Builder** — Build and manage a squad visually while tracking budget and expected points.
+- **Player-Level xPts Cards** — View individual model predictions directly on the pitch.
+- **Advanced Player Filtering** — Filter and rank players by position, club, price and 15+ performance metrics.
+- **Player Analytics** — Explore xG, xA, xGI, xGC, ICT Index, BPS, form, minutes and other FPL statistics.
+- **Availability Handling** — Uses current player availability information when generating recommendations.
+- **Team Planner** — Import an existing FPL squad and explore possible transfers, expected points and budget impact.
+- **Fixture Context** — Displays upcoming opponents and fixture difficulty information.
+
+---
+
+## Prediction Pipeline
+
+The forecasting pipeline currently uses the 2025/26 season for model training and the 2026/27 season for forward testing and live prediction.
+
+### Feature Engineering
+
+The model uses **49 features**, including:
+
+- Rolling 3- and 5-gameweek player points
+- Historical points per game
+- Recent minutes and playing-time trends
+- Expected goals (xG)
+- Expected assists (xA)
+- Per-90 xG and xA
+- ICT Index
+- Bonus Points System (BPS)
+- Player price and ownership
+- Availability
+- Player position
+- Fixture count and home-fixture context
+- Team goals scored/conceded
+- Team xG/xGA strength
+- Opponent goals scored/conceded
+- Opponent xG/xGA strength
+
+All rolling player and team features are shifted so that only information available before the target gameweek is used.
+
+---
+
+## Squad Optimization
+
+Player forecasts are passed to a **PuLP mixed-integer linear programming (MILP)** optimizer.
+
+The objective maximizes expected points from:
+
+- Starting XI
+- Captain multiplier
+- Small bench-strength weighting
+
+while enforcing FPL constraints:
+
+- £100.0m squad budget
+- 15 total players
+- 2 Goalkeepers
+- 5 Defenders
+- 5 Midfielders
+- 3 Forwards
+- Valid starting XI formation
+- Maximum 3 players from one club
+- Exactly one captain
+
+Only eligible players with validated Ridge predictions are considered for optimized recommendations.
+
+---
+
+## Architecture
+
+```text
+Historical FPL Data
+        |
+        v
+Data Cleaning & Feature Engineering
+        |
+        v
+49-Feature Player / Fixture Dataset
+        |
+        v
+Ridge Regression
+        |
+        v
+Next-GW Player xPts
+        |
+        v
+PuLP MILP Optimizer
+        |
+        v
+15-Player Squad + Starting XI + Captain
+        |
+        v
+Flask API
+        |
+        v
+JavaScript / HTML Dashboard
+```
+
+---
+
+## Tech Stack
 
 | Layer | Technology |
 | :--- | :--- |
-| **Frontend** | HTML5, CSS3, JavaScript |
-| **Backend** | Python, Flask, Gunicorn |
-| **Data Engine & Analytics** | Pandas, NumPy, Scikit-Learn |
-| **Data Source** | [FPL Core Insights](https://github.com/olbauday/FPL-Core-Insights) by @olbauday |
-| **Hosting & Deployment** | Render (Cloud Platform) |
+| **Languages** | Python, JavaScript |
+| **Data Processing** | Pandas, NumPy |
+| **Machine Learning** | Ridge Regression, Scikit-learn / NumPy modeling workflow |
+| **Optimization** | PuLP, CBC MILP Solver |
+| **Backend** | Flask |
+| **Frontend** | HTML5, CSS3, JavaScript, Tailwind CSS |
+| **Data Source** | FPL Core Insights |
+| **Deployment** | Render |
 
 ---
 
-## ⚙️ How it Works
+## Dashboard
 
-* **Browse Players-** Use the filters to search by position, team or price range and sort by your preferred stat
-* **Build your Squad-** Add up to 15 players while staying within the £100m budget.
-* **Get Recommendations-** Click the Recommendation tab to receive an AI-optimized squad based on current form and projected points.
-* **Manage Substitutes-** Designate your bench players and lock in your final selection.
+### Lineup Builder
+Build a custom 15-player squad while tracking:
+
+- Remaining £100m budget
+- Starting-XI expected points
+- Captaincy
+- Position limits
+- Club limits
+- Individual player xPts
+
+### Recommendation
+Generate an optimized squad directly from the Ridge forecasts and PuLP optimization model.
+
+The recommendation includes:
+
+- Starting XI
+- Captain
+- Four substitutes
+- Total squad cost
+- Predicted gameweek points
+
+### Planner
+Import an existing FPL team using its Team ID and explore potential transfers while monitoring:
+
+- Money in the bank
+- Free transfers
+- Transfer hits
+- Expected points
+- Upcoming fixtures
 
 ---
 
-## 📊 Data & Statistics Covered
+## Data Source
 
-Player pricing, fixture details and performance metrics are pulled directly from the [FPL Core Insights](https://github.com/olbauday/FPL-Core-Insights) and processed dynamically:
+Player, fixture and match data are sourced from [FPL Core Insights](https://github.com/olbauday/FPL-Core-Insights) by [@olbauday](https://github.com/olbauday).
 
-* **Attacking Metrics-** Goals, Assists, xG, xA, xGI, Creativity, Threat
-* **Defensive Metrics-** xGC, Clean Sheets, Saves
-* **Overall Metrics-** ICT Index, Influence, BPS (Bonus Points System), Minutes Played, Form Rating
+The repository provides structured historical and current-season FPL data used for feature engineering, model training and next-gameweek forecasting.
 
 ---
 
-## Acknowledgements
+## Current Scope
 
-- **[FPL Core Insights](https://github.com/olbauday/FPL-Core-Insights)** by [@olbauday](https://github.com/olbauday) — the dataset powering this project. It fuses official FPL API data with manually curated match stats, team Elo ratings from [ClubElo.com](https://clubelo.com), and full coverage of cups and European competitions, all keyed by official FPL player IDs.
-- Deployed on [Render](https://render.com)
+Version 1 focuses specifically on **next-gameweek prediction and optimization**.
+
+The current model does not attempt to predict exact high-scoring hauls or optimize transfers across multiple future gameweeks.
+
+Future development will explore:
+
+- 3-gameweek and 5-gameweek forecasting
+- Multi-gameweek squad optimization
+- Improved expected-minutes / appearance modeling
+- Continued prospective gameweek evaluation
+- Position-specific model diagnostics
 
 ---
 
-*FPL Insights HQ is an independent fan project and is not affiliated with the Premier League or Fantasy Premier League.*
+## Disclaimer
+
+FPL Insights HQ is an independent fan project and is not affiliated with the Premier League or Fantasy Premier League.
