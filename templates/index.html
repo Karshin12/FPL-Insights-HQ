@@ -6,14 +6,12 @@
     <title>FPL Insights HQ</title>
     <link rel="icon" type="image/jpeg" href="{{ url_for('static', filename='favicon.jpg') }}">
     
-    <!-- IMPORT MODERN GOOGLE FONT: PLUS JAKARTA SANS -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
     
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
-        /* CSS DESIGN TOKENS & COLOR PALETTE */
         :root {
             --fpl-bg: #030712;                 
             --fpl-purple-dark: #1e0b30;        
@@ -23,13 +21,11 @@
             --fpl-neon-glow: rgba(0, 255, 133, 0.3);
         }
 
-        /* APPLY FONT GLOBALLY AND OVERRIDE TAILWIND SANS DEFAULTS */
         body {
             font-family: 'Plus Jakarta Sans', sans-serif !important;
             background-color: var(--fpl-bg);
         }
 
-        /* REUSABLE UI TOKENS */
         .fpl-glow-border {
             border-color: var(--fpl-neon) !important;
             box-shadow: 0 0 12px var(--fpl-neon-glow) !important;
@@ -41,12 +37,11 @@
             backdrop-filter: blur(8px);
         }
 
-        /* PITCH ROW & CARD DIMENSIONS */
         .pos-row { 
             display: flex; 
             justify-content: center; 
             gap: 14px; 
-            min-height: 82px; 
+            min-height: 98px; 
         }
         
         .pos-row-lg { 
@@ -59,7 +54,7 @@
         
         .player-card-ui { 
             width: 96px; 
-            height: 76px; 
+            min-height: 88px; 
             border-radius: 8px; 
             cursor: pointer; 
             transition: transform 0.15s ease, box-shadow 0.15s ease; 
@@ -78,23 +73,27 @@
             transform: scale(1.04); 
         }
 
+        /* FDR DIFFICULTY BADGES */
+        .fdr-1, .fdr-2 { background-color: #00ff85; color: #030712; font-weight: 800; }
+        .fdr-3 { background-color: #e2e8f0; color: #0f172a; font-weight: 800; }
+        .fdr-4, .fdr-5 { background-color: #ff005a; color: #ffffff; font-weight: 800; }
+
         #scout-list::-webkit-scrollbar,
-        #roster-scroll-container::-webkit-scrollbar {
+        #roster-scroll-container::-webkit-scrollbar,
+        #planner-replacement-list::-webkit-scrollbar {
             width: 6px;
         }
         #scout-list::-webkit-scrollbar-track,
-        #roster-scroll-container::-webkit-scrollbar-track {
+        #roster-scroll-container::-webkit-scrollbar-track,
+        #planner-replacement-list::-webkit-scrollbar-track {
             background: rgba(30, 11, 48, 0.4);
             border-radius: 8px;
         }
         #scout-list::-webkit-scrollbar-thumb,
-        #roster-scroll-container::-webkit-scrollbar-thumb {
+        #roster-scroll-container::-webkit-scrollbar-thumb,
+        #planner-replacement-list::-webkit-scrollbar-thumb {
             background: rgba(52, 211, 153, 0.5);
             border-radius: 8px;
-        }
-        #scout-list::-webkit-scrollbar-thumb:hover,
-        #roster-scroll-container::-webkit-scrollbar-thumb:hover {
-            background: rgba(52, 211, 153, 0.8);
         }
     </style>
 </head>
@@ -103,9 +102,7 @@
     <!-- NAVIGATION HEADER -->
     <header class="bg-purple-950/80 border-b border-purple-800/50 sticky top-0 z-40 backdrop-blur-md">
         <div class="max-w-[1600px] mx-auto px-4 py-4 flex justify-between items-center">
-            <!-- CLICKABLE LOGO LEADING TO HOME -->
             <div id="nav-logo" class="flex items-center gap-3 cursor-pointer group">
-                <!-- LOGO IMAGE -->
                 <img src="{{ url_for('static', filename='favicon.jpg') }}" 
                      alt="FPL Insights HQ Logo" 
                      class="w-9 h-9 rounded-lg object-cover border border-purple-500/30 shadow-md shadow-emerald-950/50 group-hover:scale-105 transition-transform">
@@ -118,9 +115,11 @@
             <div class="flex gap-2">
                 <button id="tab-builder" class="px-4 py-2 text-xs font-black uppercase rounded-lg text-purple-300 hover:bg-purple-900/50 transition-all">Lineup Builder</button>
                 <button id="tab-recommended" class="px-4 py-2 text-xs font-black uppercase rounded-lg text-purple-300 hover:bg-purple-900/50 transition-all">Recommendation</button>
+                <button id="tab-planner" class="px-4 py-2 text-xs font-black uppercase rounded-lg text-purple-300 hover:bg-purple-900/50 transition-all">Planner</button>
             </div>
         </div>
     </header>
+
     <main class="max-w-[1600px] mx-auto p-4 flex flex-col gap-5">
 
         <!-- PAGE 0: HOME / LANDING PAGE -->
@@ -129,60 +128,55 @@
                 <div class="absolute -right-20 -bottom-20 w-80 h-80 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none"></div>
                 
                 <div class="flex items-center gap-2">
-                    <span class="bg-emerald-400/20 text-emerald-400 border border-emerald-500/30 text-xs font-black uppercase tracking-wider px-3 py-1 rounded-full">⚡ FPL AI Analytics Engine</span>
+                    <span class="bg-emerald-400/20 text-emerald-400 border border-emerald-500/30 text-xs font-black uppercase tracking-wider px-3 py-1 rounded-full">⚡ FPL Analytics Engine</span>
                     <span class="text-xs text-purple-300 font-medium">• 2026/27 Season Ready</span>
                 </div>
 
                 <h2 class="text-4xl md:text-5xl font-black text-white tracking-tight max-w-2xl" style="font-family: 'Outfit', sans-serif;">
-                    Build Your Optimal FPL Squad with Data & AI
+                    Build Your Optimal FPL Squad with Data
                 </h2>
 
                 <p class="text-sm md:text-base text-purple-200 leading-relaxed max-w-2xl">
-                    Filter players across 15+ advanced stats, visualise your squad on an interactive pitch, and get AI-powered recommendations optimised for predicted points.
+                    Filter players across 15+ advanced stats, visualise your squad on an interactive pitch, and generate ML-powered recommendations optimised for predicted points.
                 </p>
 
-                <!-- CALL TO ACTION BUTTONS -->
                 <div class="flex flex-wrap justify-center gap-4 mt-4">
                     <button id="cta-builder" class="px-6 py-3.5 bg-emerald-400 hover:bg-emerald-300 text-purple-950 font-black text-xs uppercase tracking-wider rounded-xl transition-all shadow-[0_0_20px_rgba(52,211,153,0.3)]">
                         🚀 Launch Lineup Builder
                     </button>
                     <button id="cta-recommendation" class="px-6 py-3.5 bg-purple-900/80 hover:bg-purple-800 text-emerald-300 border border-purple-700 font-black text-xs uppercase tracking-wider rounded-xl transition-all">
-                        🤖 View AI Recommendations
+                        🤖 View Recommendations
                     </button>
                 </div>
             </div>
 
-            <!-- FEATURE HIGHLIGHT CARDS -->
             <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div class="bg-purple-950/30 border border-purple-800/50 p-5 rounded-2xl flex flex-col gap-2">
                     <span class="text-emerald-400 text-lg font-black">📊</span>
-                    <h4 class="text-sm font-bold text-white uppercase">Advanced Stats</h4>
-                    <p class="text-xs text-purple-300 leading-relaxed">Filter players using 15+ stats including xG, xA, xGI, ICT Index, and BPS.</p>
+                    <h4 class="text-sm font-bold text-white uppercase">Advanced Metrics</h4>
+                    <p class="text-xs text-purple-300 leading-relaxed">Filter players using deep analytics including xG, xA, xGI, ICT Index, and BPS.</p>
                 </div>
                 <div class="bg-purple-950/30 border border-purple-800/50 p-5 rounded-2xl flex flex-col gap-2">
                     <span class="text-emerald-400 text-lg font-black">⚽</span>
                     <h4 class="text-sm font-bold text-white uppercase">Interactive Pitch</h4>
-                    <p class="text-xs text-purple-300 leading-relaxed">Visualize your starting XI, manage substitutes, and track real-time remaining budget.</p>
+                    <p class="text-xs text-purple-300 leading-relaxed">Visualize your starting XI, manage substitutes, and track real-time remaining budgets.</p>
                 </div>
                 <div class="bg-purple-950/30 border border-purple-800/50 p-5 rounded-2xl flex flex-col gap-2">
                     <span class="text-emerald-400 text-lg font-black">🤖</span>
-                    <h4 class="text-sm font-bold text-white uppercase">AI Optimized Squad</h4>
-                    <p class="text-xs text-purple-300 leading-relaxed">Instantly generate a Starting XI along with bench recommendations optimised for predicted points within your budget.</p>
+                    <h4 class="text-sm font-bold text-white uppercase">Squad Optimization</h4>
+                    <p class="text-xs text-purple-300 leading-relaxed">Instantly generate squad recommendations tailored to maximize predicted total points.</p>
                 </div>
             </div>
         </div>
 
         <!-- PAGE 1: LINEUP BUILDER -->
         <div id="page-builder" class="hidden flex flex-col gap-5">
-            
-            <!-- STATS SUMMARY BANNER (COUNTDOWN BUDGET) -->
             <div class="bg-purple-950/40 border border-purple-800/50 p-4 rounded-xl flex justify-between items-center">
                 <div class="flex items-center gap-3">
                     <div>
                         <span class="text-xs text-purple-300 uppercase font-bold block">Remaining Budget</span>
                         <span id="total-cost" class="text-2xl font-black text-white">£100.0m</span>
                     </div>
-                    <!-- DYNAMIC ERROR BADGE FOR OVER-BUDGET SQUADS -->
                     <span id="budget-error" class="hidden bg-red-900/80 text-red-200 text-xs font-black px-2.5 py-1 rounded-md border border-red-600 uppercase tracking-wider animate-pulse">
                         ⚠️ Squad value exceeded
                     </span>
@@ -193,10 +187,7 @@
                 </div>
             </div>
 
-            <!-- MAIN WORKSPACE: 3-COLUMN LAYOUT -->
             <div class="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
-                
-                <!-- COLUMN 1 (LEFT): PLAYER SELECTION PANEL -->
                 <div class="xl:col-span-3 bg-purple-950/30 border border-purple-800/50 rounded-2xl p-4 flex flex-col gap-3 h-[780px]">
                     <h3 class="text-sm font-black uppercase text-emerald-400 tracking-wide">Player Selection</h3>
                     
@@ -267,11 +258,9 @@
                         </select>
                     </div>
 
-                    <!-- SCOUT LIST CONTAINER -->
                     <div id="scout-list" class="overflow-y-auto flex-1 pr-1.5"></div>
                 </div>
 
-                <!-- COLUMN 2 (MIDDLE): EXPANDED TALLER PITCH & BENCH -->
                 <div class="xl:col-span-6 bg-emerald-950/30 border-2 border-emerald-500/30 rounded-2xl p-5 relative h-[780px] flex flex-col justify-between shadow-2xl">
                     <div id="pitch" class="flex flex-col justify-around flex-grow py-2"></div>
                     <div class="border-t border-emerald-500/20 pt-4 mt-2">
@@ -280,7 +269,6 @@
                     </div>
                 </div>
 
-                <!-- COLUMN 3 (RIGHT): SELECTED ROSTER PANEL -->
                 <div class="xl:col-span-3 bg-purple-950/30 border border-purple-800/50 rounded-2xl p-4 flex flex-col h-[780px]">
                     <div class="flex justify-between items-center mb-3 pb-2 border-b border-purple-800/50">
                         <div>
@@ -313,7 +301,7 @@
         <div id="page-recommended" class="hidden flex flex-col gap-6 max-w-5xl mx-auto">
             <div class="bg-purple-950/40 border border-purple-800/50 p-4 rounded-xl flex justify-between items-center">
                 <div>
-                    <span class="text-xs text-purple-300 uppercase font-bold block">AI Roster Cost</span>
+                    <span class="text-xs text-purple-300 uppercase font-bold block">Optimized Roster Cost</span>
                     <span id="ai-cost" class="text-2xl font-black text-white">£0.0m</span>
                 </div>
                 <div class="text-right">
@@ -322,7 +310,6 @@
                 </div>
             </div>
             
-            <!-- EXPANDED TALLER RECOMMENDATION PITCH -->
             <div class="bg-emerald-950/30 border-2 border-emerald-500/30 rounded-2xl p-8 relative min-h-[780px] flex flex-col justify-between shadow-2xl">
                 <div id="ai-pitch" class="flex flex-col justify-around flex-grow py-4"></div>
                 <div class="border-t border-emerald-500/20 pt-6 mt-4">
@@ -330,6 +317,93 @@
                     <div id="ai-bench" class="flex justify-center gap-4 min-h-[90px]"></div>
                 </div>
             </div>
+        </div>
+
+        <!-- PAGE 3: PLANNER TAB -->
+        <div id="page-planner" class="hidden flex flex-col gap-6 max-w-6xl mx-auto relative">
+            <!-- CONTROLS & DYNAMIC METRICS BANNER -->
+            <div class="bg-purple-950/40 border border-purple-800/50 p-5 rounded-2xl flex flex-wrap justify-between items-center gap-4">
+                <div class="flex items-center gap-3">
+                    <input type="number" id="planner-team-id" placeholder="Enter FPL Team ID (e.g. 1234567)" class="bg-purple-950 border border-purple-800 rounded-xl px-4 py-2.5 text-xs text-white focus:outline-none focus:border-emerald-400 w-60">
+                    <button id="planner-import-btn" onclick="importPlannerTeam()" class="bg-emerald-400 hover:bg-emerald-300 text-purple-950 font-black text-xs uppercase px-5 py-2.5 rounded-xl transition-all shadow-[0_0_15px_rgba(52,211,153,0.3)]">
+                        Import Team
+                    </button>
+                    <button id="planner-reset-btn" onclick="resetPlannerTransfers()" class="bg-red-950/80 hover:bg-red-900 text-red-200 border border-red-700/80 font-black text-xs uppercase px-4 py-2.5 rounded-xl transition-all flex items-center gap-1.5">
+                        <span>🔄</span> Reset
+                    </button>
+                </div>
+                
+                <div class="flex items-center gap-6">
+                    <div>
+                        <span class="text-[10px] text-purple-300 uppercase font-bold block">In The Bank (ITB)</span>
+                        <span id="planner-itb" class="text-xl font-black text-emerald-400">£0.0m</span>
+                    </div>
+                    <div>
+                        <span class="text-[10px] text-purple-300 uppercase font-bold block">Free Transfers</span>
+                        <span id="planner-fts" class="text-xl font-black text-white">1 FT</span>
+                    </div>
+                    <div>
+                        <span class="text-[10px] text-purple-300 uppercase font-bold block">Hits Deducted</span>
+                        <span id="planner-hits" class="text-xl font-black text-red-400">0 Pts</span>
+                    </div>
+                    <div>
+                        <span class="text-[10px] text-purple-300 uppercase font-bold block">Net Expected Points</span>
+                        <span id="planner-pts" class="text-xl font-black text-emerald-400">0.0 Pts</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- WORKSPACE LAYOUT -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                <!-- LEFT PANEL: INTERACTIVE PITCH WORKBENCH -->
+                <div class="lg:col-span-7 bg-emerald-950/30 border-2 border-emerald-500/30 rounded-2xl p-5 min-h-[650px] flex flex-col justify-between shadow-2xl relative">
+                    <div class="flex justify-between items-center mb-2">
+                        <h3 class="text-xs font-black uppercase text-emerald-400 tracking-wide">Interactive Squad Workbench</h3>
+                        <span class="text-[10px] text-purple-300 font-medium">💡 Click player to test transfer</span>
+                    </div>
+                    
+                    <div id="planner-pitch" class="flex flex-col justify-around flex-grow py-2">
+                        <div class="text-center text-purple-400 text-xs py-24">Enter your FPL Team ID above to import your active squad.</div>
+                    </div>
+                    <div class="border-t border-emerald-500/20 pt-4 mt-2">
+                        <h4 class="text-xs font-bold text-emerald-400 uppercase mb-2 text-center tracking-wide">Bench</h4>
+                        <div id="planner-bench" class="flex justify-center gap-3 min-h-[76px]"></div>
+                    </div>
+                </div>
+
+                <!-- RIGHT PANEL: TRANSFER SUGGESTION ROADMAP -->
+                <div class="lg:col-span-5 bg-purple-950/30 border border-purple-800/50 rounded-2xl p-5 flex flex-col gap-4">
+                    <h3 class="text-sm font-black uppercase text-emerald-400 tracking-wide border-b border-purple-800/50 pb-2">Optimization Strategy</h3>
+
+                    <div class="flex flex-col gap-2 flex-1 mt-2">
+                        <label class="text-xs text-purple-300 font-bold uppercase">Suggested Transfer Roadmap</label>
+                        <div id="planner-roadmap" class="bg-purple-950/60 border border-purple-800/60 rounded-xl p-4 text-xs text-purple-300 flex-1 flex items-center justify-center text-center">
+                            Import your squad to generate transfer suggestions.
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ENHANCED INTERACTIVE REPLACEMENT MODAL WITH AI SUGGESTIONS -->
+            <div id="planner-modal" class="hidden fixed inset-0 bg-black/75 backdrop-blur-md z-50 flex items-center justify-center p-4 overflow-y-auto">
+                <div class="bg-purple-950 border border-purple-700/80 rounded-2xl max-w-2xl w-full p-6 flex flex-col gap-4 shadow-2xl my-8">
+                    <div class="flex justify-between items-center border-b border-purple-800/60 pb-3">
+                        <div>
+                            <h3 class="text-base font-black uppercase text-white" id="modal-target-title">Replace Player</h3>
+                            <span class="text-xs text-purple-300 block" id="modal-target-sub">Select replacement option</span>
+                        </div>
+                        <button onclick="closePlannerModal()" class="text-purple-400 hover:text-white text-xl font-bold transition-colors px-2">✕</button>
+                    </div>
+
+                    <!-- PLAYER REPLACEMENT SEARCH -->
+                    <div class="border-t border-purple-800/60 pt-4 mt-1 flex flex-col gap-2">
+                        <label class="text-xs text-purple-300 font-bold uppercase">All Available Position Targets</label>
+                        <input type="text" id="planner-search-input" oninput="filterPlannerReplacements()" placeholder="Search player name..." class="bg-purple-900/60 border border-purple-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-400">
+                        <div id="planner-replacement-list" class="max-h-48 overflow-y-auto flex flex-col gap-1 pr-1"></div>
+                    </div>
+                </div>
+            </div>
+
         </div>
 
     </main>

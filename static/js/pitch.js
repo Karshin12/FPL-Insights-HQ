@@ -1,9 +1,22 @@
+// ============================================================================
+// FPL INSIGHTS HQ - COMPLETE & UNIFIED JS ENGINE
+// ============================================================================
+
 // --- GLOBAL APPLICATION STATE ---
 let allPlayers = [];    
 let mySquad = [];         
 let startingXI = [];       
 let captainName = null;     
 let selectedForSwap = null; 
+
+// --- PLANNER INTERACTIVE STATE ---
+let importedPlannerSquad = [];
+let originalPlannerSnapshot = []; // Holds un-edited snapshot for reset button
+let initialITB = 0.0;
+let currentPlannerITB = 0.0;
+let activeFreeTransfers = 1;
+let manualTransfersCount = 0;
+let targetSwapPlayer = null;
 
 // --- FPL RULES & CONSTRAINTS ---
 const totalSquadCaps = { 'GK': 2, 'DEF': 5, 'MID': 5, 'FWD': 3 };
@@ -254,10 +267,9 @@ function resetSquad() {
 }
 
 /**
- * 11. MAIN UI RENDERING ENGINE (PAGE 1)
+ * 11. MAIN UI RENDERING ENGINE (PAGE 1: LINEUP BUILDER)
  */
 function updateUI() {
-    // A. FILTER & RENDER LEFT PANEL SELECTION LIST
     const searchElem = document.getElementById('player-search');
     const posElem = document.getElementById('pos-filter');
     const teamElem = document.getElementById('team-filter');
@@ -291,7 +303,6 @@ function updateUI() {
         });
     }
 
-    // B. RENDER SELECTED ROSTER TABLE (GROUPED & ORDERED)
     const tBody = document.getElementById('squad-table-body');
     if (tBody) {
         tBody.innerHTML = '';
@@ -300,16 +311,13 @@ function updateUI() {
         const posLabelsFull = { 'GK': 'Goalkeepers', 'DEF': 'Defenders', 'MID': 'Midfielders', 'FWD': 'Forwards' };
 
         positionsOrder.forEach(pos => {
-            // Get all squad members for this position
             const posSquadPlayers = mySquad.filter(x => x.pos_label === pos);
             if (posSquadPlayers.length === 0) return;
 
-            // Separate into XI and Bench for this position
             const xiPlayers = posSquadPlayers.filter(x => startingXI.some(s => s.name === x.name));
             const benchPlayers = posSquadPlayers.filter(x => !startingXI.some(s => s.name === x.name));
             const orderedPosPlayers = [...xiPlayers, ...benchPlayers];
 
-            // 1. Create a subtle position header row
             const headerTr = document.createElement('tr');
             headerTr.innerHTML = `
                 <td colspan="2" class="pt-3 pb-1 px-1 bg-purple-950/40 border-b border-purple-800/40">
@@ -321,7 +329,6 @@ function updateUI() {
             `;
             tBody.appendChild(headerTr);
 
-            // 2. Render each player in this position group
             orderedPosPlayers.forEach(p => {
                 const tr = document.createElement('tr');
                 tr.className = "border-b border-purple-950/60 hover:bg-purple-950/30 transition-colors";
@@ -351,7 +358,6 @@ function updateUI() {
         });
     }
 
-    // C. RENDER PITCH AND BENCH CARDS
     const pDiv = document.getElementById('pitch');
     const bDiv = document.getElementById('bench');
     if (pDiv && bDiv) {
@@ -363,22 +369,20 @@ function updateUI() {
             
             const posPlayers = startingXI.filter(x => x.pos_label === pos);
             posPlayers.forEach(x => {
-                const card = createCard(x, false);
+                const card = createCard(x, false, false);
                 row.appendChild(card);
             });
 
             pDiv.appendChild(row);
         });
 
-        // RENDER BENCH CARDS
         const benchPlayers = mySquad.filter(x => !startingXI.some(s => s.name === x.name));
         benchPlayers.forEach(x => {
-            const card = createCard(x, false);
+            const card = createCard(x, false, false);
             bDiv.appendChild(card);
         });
     }
 
-    // D. CALCULATE REMAINING BUDGET AND EXPECTED POINTS
     const totalSpent = mySquad.reduce((s, x) => s + (x.display_price || 0), 0);
     const remainingBudget = 100.0 - totalSpent;
 
@@ -398,31 +402,63 @@ function updateUI() {
         }
     }
 
-    let totalPts = 0;
+    let totalPts = 0.0;
     startingXI.forEach(p => { 
-        const pPts = parseFloat(p.predicted || 0);
-        totalPts += (captainName === p.name) ? (pPts * 2) : pPts; 
+        let baseXPts = 0.0;
+        if (p.predicted !== undefined && p.predicted !== null) {
+            baseXPts = parseFloat(p.predicted);
+        } else if (p.form !== undefined) {
+            baseXPts = parseFloat(p.form);
+        } else {
+            baseXPts = 3.5;
+        }
+
+        const finalPlayerPts = (captainName === p.name) ? (baseXPts * 2.0) : baseXPts;
+        totalPts += finalPlayerPts;
     });
     
-    if (document.getElementById('xi-pts')) {
-        document.getElementById('xi-pts').innerText = `${totalPts.toFixed(1)} Pts`;
+    const xiPtsElem = document.getElementById('xi-pts');
+    if (xiPtsElem) {
+        xiPtsElem.innerText = `${totalPts.toFixed(1)} Pts`;
     }
+}
+
+/**
+ * DYNAMIC REAL-TIME FIXTURE RESOLVER
+ */
+function getPlayerFixtures(p, teamCode) {
+    if (p.next_fixtures && Array.isArray(p.next_fixtures) && p.next_fixtures.length > 0) {
+        return p.next_fixtures.slice(0, 3).map(f => ({
+            opp: f.opponent || 'TBC',
+            fdr: f.difficulty || 3
+        }));
+    }
+
+    return [
+        { opp: "TBC", fdr: 3 },
+        { opp: "TBC", fdr: 3 },
+        { opp: "TBC", fdr: 3 }
+    ];
 }
 
 /**
  * 12. CREATE PITCH CARD
  */
-function createCard(p, isLarge = false) {
+function createCard(p, isLarge = false, isPlanner = false) {
     const d = document.createElement('div');
     d.className = isLarge ? "player-card-lg rounded-xl" : "player-card-ui rounded-md";
     
-    if (!isLarge) {
+    if (!isLarge && !isPlanner) {
         d.setAttribute("draggable", "true");
     }
     
     const teamCode = String(p.team_label || 'TBC').trim().toUpperCase();
     const style = teamStyles[teamCode] || teamStyles["DEFAULT"];
-    
+
+    const predictedPts = Number(p.predicted);
+    const predictedPtsText = Number.isFinite(predictedPts)
+        ? `${predictedPts.toFixed(1)} xPts`
+        : '— xPts';
     d.style.setProperty('background-color', style.bg, 'important');
     d.style.setProperty('color', style.text, 'important');
     d.style.setProperty('display', 'flex', 'important');
@@ -432,12 +468,14 @@ function createCard(p, isLarge = false) {
     d.style.setProperty('padding', isLarge ? '8px' : '6px', 'important');
     d.style.setProperty('position', 'relative', 'important');
 
-    if (!isLarge && selectedForSwap === p.name) {
+    if (!isLarge && !isPlanner && selectedForSwap === p.name) {
         d.style.setProperty('border', '3px solid #00ff85', 'important');
         d.style.setProperty('box-shadow', '0 0 12px #00ff85', 'important');
     }
 
-    if (!isLarge) {
+    if (isPlanner) {
+        d.onclick = () => openPlannerModal(p);
+    } else if (!isLarge) {
         d.ondragstart = () => {
             selectedForSwap = p.name;
             d.style.opacity = '0.5';
@@ -473,20 +511,19 @@ function createCard(p, isLarge = false) {
     const badgeSize = isLarge ? '22px' : '20px';
     const badgeFont = isLarge ? '11px' : '10px';
 
-    const capBadge = (captainName === p.name) ? `
+    const capBadge = (captainName === p.name || p.is_captain) ? `
         <div style="position: absolute !important; top: -8px !important; right: -8px !important; background-color: #fbbf24 !important; color: #000000 !important; width: ${badgeSize} !important; height: ${badgeSize} !important; border-radius: 9999px !important; border: 2px solid #000000 !important; display: flex !important; align-items: center !important; justify-content: center !important; font-size: ${badgeFont} !important; font-weight: 900 !important; z-index: 50 !important;" title="Captain">C</div>
     ` : '';
     
-    // Quick remove 'X' badge appears on the opposite top-left corner if this card is currently selected for swap/action
     let removeBadge = '';
-    if (!isLarge && selectedForSwap === p.name) {
+    if (!isLarge && !isPlanner && selectedForSwap === p.name) {
         removeBadge = `
             <div onclick="event.stopPropagation(); removeFromSquad('${p.name}');" style="position: absolute !important; top: -8px !important; left: -8px !important; background-color: #dc2626 !important; color: #ffffff !important; width: 20px !important; height: 20px !important; border-radius: 9999px !important; display: flex !important; align-items: center !important; justify-content: center !important; font-size: 10px !important; font-weight: 900 !important; z-index: 60 !important; border: 2px solid #000000 !important; cursor: pointer !important;" title="Remove from squad">✕</div>
         `;
     }
 
     let warningBadge = '';
-    if (!removeBadge) { // Only show injury/doubt warning if not showing the remove button
+    if (!removeBadge) {
         if (p.chance_next_round === 0 || p.status === 'i' || p.status === 's') {
             warningBadge = `
                 <div style="position: absolute !important; top: -8px !important; left: -8px !important; background-color: #dc2626 !important; color: #ffffff !important; width: 18px !important; height: 18px !important; border-radius: 9999px !important; display: flex !important; align-items: center !important; justify-content: center !important; font-size: 9px !important; font-weight: 900 !important; z-index: 50 !important; border: 1.5px solid #991b1b !important;" title="${p.news || 'Ruled Out'}">✕</div>
@@ -501,6 +538,16 @@ function createCard(p, isLarge = false) {
     const nameFontSize = isLarge ? '12px' : '11px';
     const teamFontSize = isLarge ? '10px' : '9px';
 
+    let fdrHtml = '';
+    if (isPlanner) {
+        const fixtures = getPlayerFixtures(p, teamCode);
+        fdrHtml = '<div class="flex gap-1 mt-1 justify-center">';
+        fixtures.slice(0, 3).forEach(f => {
+            fdrHtml += `<span class="fdr-${f.fdr} text-[8px] px-1 rounded uppercase font-extrabold">${f.opp}</span>`;
+        });
+        fdrHtml += '</div>';
+    }
+
     d.innerHTML = `
         ${capBadge}
         ${removeBadge}
@@ -508,6 +555,25 @@ function createCard(p, isLarge = false) {
         <div style="width: 100% !important; text-align: center !important; font-size: ${nameFontSize} !important; font-weight: 900 !important; text-transform: uppercase !important; white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important; color: ${style.text} !important; line-height: 1.2 !important;">${displayWebName}</div>
         <div style="width: 65% !important; height: 1px !important; background-color: ${style.text} !important; opacity: 0.25 !important; margin: ${isLarge ? '8px' : '6px'} auto !important;"></div>
         <div style="width: 100% !important; text-align: center !important; font-size: ${teamFontSize} !important; font-weight: 700 !important; text-transform: uppercase !important; color: ${style.text} !important; opacity: 0.85 !important; line-height: 1 !important;">${teamCode}</div>
+
+        <div style="
+            display: inline-flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            background-color: #ffffff !important;
+            color: #000000 !important;
+            font-size: ${isLarge ? '10px' : '9px'} !important;
+            font-weight: 900 !important;
+            padding: 3px 6px !important;
+            margin-top: 5px !important;
+            border-radius: 5px !important;
+            line-height: 1 !important;
+            white-space: nowrap !important;
+        ">
+            ${predictedPtsText}
+        </div>
+
+        ${fdrHtml}
     `;
     return d;
 }
@@ -527,65 +593,227 @@ bindEvent('stat-filter', 'onchange', updateUI);
 // --- APP INITIALIZATION ---
 window.onload = init;
 
-// --- MULTI-PAGE ROUTER & NAVIGATION ENGINE ---
-const tabHomeBtn = document.getElementById('tab-home');
-const tabBuilderBtn = document.getElementById('tab-builder');
-const tabRecBtn = document.getElementById('tab-recommended');
-const navLogo = document.getElementById('nav-logo');
-const ctaBuilder = document.getElementById('cta-builder');
-const ctaRec = document.getElementById('cta-recommendation');
+// ============================================================================
+// PLANNER INTERACTIVE ENGINE & 1-TO-N TRANSFER RECOMMENDATION SYSTEM
+// ============================================================================
 
-const pageHomeDiv = document.getElementById('page-home');
-const pageBuilderDiv = document.getElementById('page-builder');
-const pageRecDiv = document.getElementById('page-recommended');
+function openPlannerModal(player) {
+    targetSwapPlayer = player;
 
-function switchView(target) {
-    if (!pageHomeDiv || !pageBuilderDiv || !pageRecDiv) return;
+    const modal = document.getElementById('planner-modal');
+    const title = document.getElementById('modal-target-title');
+    const sub = document.getElementById('modal-target-sub');
 
-    // Hide all pages
-    pageHomeDiv.classList.add('hidden');
-    pageBuilderDiv.classList.add('hidden');
-    pageRecDiv.classList.add('hidden');
+    if (!modal || !title || !sub) return;
 
-    // Reset button styles
-    [tabHomeBtn, tabBuilderBtn, tabRecBtn].forEach(btn => {
-        if (btn) {
-            btn.style.background = 'transparent';
-            btn.style.setProperty('color', '#d8b4fe', 'important'); // purple-300
-        }
+    title.innerText = `Swap ${player.name}`;
+    sub.innerText = `Pos: ${player.pos_label} | Current Price: £${player.display_price}m`;
+
+    modal.classList.remove('hidden');
+
+    filterPlannerReplacements();
+}
+
+function closePlannerModal() {
+    const modal = document.getElementById('planner-modal');
+    if (modal) modal.classList.add('hidden');
+    targetSwapPlayer = null;
+}
+
+window.closePlannerModal = closePlannerModal;
+
+function filterPlannerReplacements() {
+    const searchInput = document.getElementById('planner-search-input');
+    const listEl = document.getElementById('planner-replacement-list');
+    if (!listEl || !targetSwapPlayer) return;
+
+    const term = searchInput ? searchInput.value.toLowerCase().trim() : '';
+    listEl.innerHTML = '';
+
+    const currentNames = importedPlannerSquad.map(x => x.name);
+    const matches = allPlayers.filter(p => {
+        const samePos = (p.pos_label === targetSwapPlayer.pos_label);
+        const notInSquad = !currentNames.includes(p.name);
+        const nameMatch = p.name.toLowerCase().includes(term);
+        return samePos && notInSquad && nameMatch;
+    }).sort((a, b) => (b.predicted || 0) - (a.predicted || 0));
+
+    matches.slice(0, 15).forEach(candidate => {
+        const item = document.createElement('div');
+        item.className = "bg-purple-900/40 hover:bg-purple-800/80 p-2 rounded-xl flex justify-between items-center cursor-pointer border border-purple-700/40 transition-all mb-1";
+        item.innerHTML = `
+            <div>
+                <span class="text-xs font-bold text-white block">${candidate.name}</span>
+                <span class="text-[10px] text-purple-300">${candidate.team_label} • £${candidate.display_price}m</span>
+            </div>
+            <span class="text-xs font-black text-emerald-400">+ Select</span>
+        `;
+        item.onclick = () => replacePlannerPlayer(candidate);
+        listEl.appendChild(item);
+    });
+}
+
+window.filterPlannerReplacements = filterPlannerReplacements;
+
+function replacePlannerPlayer(newPlayer) {
+    if (!targetSwapPlayer) return;
+
+    const index = importedPlannerSquad.findIndex(p => p.name === targetSwapPlayer.name);
+    if (index !== -1) {
+        const priceDiff = parseFloat(targetSwapPlayer.display_price) - parseFloat(newPlayer.display_price);
+        currentPlannerITB += priceDiff;
+        manualTransfersCount += 1;
+
+        importedPlannerSquad[index] = { 
+            ...newPlayer, 
+            pick_position: targetSwapPlayer.pick_position, 
+            is_captain: targetSwapPlayer.is_captain 
+        };
+    }
+
+    closePlannerModal();
+    renderPlannerPitch();
+    recalculatePlannerMetrics();
+}
+
+/**
+ * RECALCULATES FREE TRANSFERS, POINT HITS, ITB & NET EXPECTED POINTS
+ */
+function recalculatePlannerMetrics() {
+    const itbEl = document.getElementById('planner-itb');
+    const ftsEl = document.getElementById('planner-fts');
+    const hitsEl = document.getElementById('planner-hits');
+    const ptsEl = document.getElementById('planner-pts');
+
+    const remainingFTs = Math.max(0, activeFreeTransfers - manualTransfersCount);
+    const extraTransfers = Math.max(0, manualTransfersCount - activeFreeTransfers);
+    const hitsDeducted = extraTransfers * 4;
+
+    if (itbEl) itbEl.innerText = `£${currentPlannerITB.toFixed(1)}m`;
+    if (ftsEl) ftsEl.innerText = `${remainingFTs} FT`;
+    if (hitsEl) hitsEl.innerText = `-${hitsDeducted} Pts`;
+
+    let rawPts = 0.0;
+    importedPlannerSquad.filter(p => p.pick_position <= 11).forEach(p => {
+        const pPts = parseFloat(p.predicted || 3.5);
+        rawPts += p.is_captain ? (pPts * 2) : pPts;
     });
 
-    if (target === 'home') {
-        pageHomeDiv.classList.remove('hidden');
-        if (tabHomeBtn) {
-            tabHomeBtn.style.setProperty('background-color', '#00ff85', 'important');
-            tabHomeBtn.style.setProperty('color', '#1e0b30', 'important');
+    const netPts = rawPts - hitsDeducted;
+    if (ptsEl) ptsEl.innerText = `${netPts.toFixed(1)} Pts`;
+}
+
+function renderPlannerPitch() {
+    const pitchEl = document.getElementById('planner-pitch');
+    const benchEl = document.getElementById('planner-bench');
+    if (!pitchEl || !benchEl) return;
+
+    pitchEl.innerHTML = ''; benchEl.innerHTML = '';
+
+    const xiPicks = importedPlannerSquad.filter(p => p.pick_position <= 11);
+    const benchPicks = importedPlannerSquad.filter(p => p.pick_position > 11);
+
+    ['GK', 'DEF', 'MID', 'FWD'].forEach(pos => {
+        const row = document.createElement('div');
+        row.className = "pos-row";
+        xiPicks.filter(x => x.pos_label === pos).forEach(player => row.appendChild(createCard(player, false, true)));
+        if (row.children.length > 0) pitchEl.appendChild(row);
+    });
+
+    benchPicks.forEach(player => benchEl.appendChild(createCard(player, false, true)));
+}
+
+/**
+ * RESET PLANNER TRANSFERS
+ */
+function resetPlannerTransfers() {
+    if (originalPlannerSnapshot.length === 0) return;
+    
+    importedPlannerSquad = JSON.parse(JSON.stringify(originalPlannerSnapshot));
+    currentPlannerITB = initialITB;
+    manualTransfersCount = 0;
+
+    renderPlannerPitch();
+    recalculatePlannerMetrics();
+    generateTransferRoadmap();
+}
+
+window.resetPlannerTransfers = resetPlannerTransfers;
+
+async function importPlannerTeam() {
+    const inputEl = document.getElementById('planner-team-id');
+    const pitchEl = document.getElementById('planner-pitch');
+    const benchEl = document.getElementById('planner-bench');
+
+    if (!inputEl || !inputEl.value) {
+        alert("Please enter a valid FPL Team ID!");
+        return;
+    }
+
+    const teamId = inputEl.value.trim();
+    pitchEl.innerHTML = '<div class="text-center text-purple-300 font-bold py-16 animate-pulse">Importing FPL Team Data...</div>';
+    benchEl.innerHTML = '';
+
+    try {
+        const res = await fetch(`/api/planner/fetch-team/${teamId}`);
+        if (!res.ok) {
+            const errData = await res.json();
+            throw new Error(errData.error || "Failed to fetch team");
         }
-    } else if (target === 'builder') {
-        pageBuilderDiv.classList.remove('hidden');
-        if (tabBuilderBtn) {
-            tabBuilderBtn.style.setProperty('background-color', '#00ff85', 'important');
-            tabBuilderBtn.style.setProperty('color', '#1e0b30', 'important');
+
+        const data = await res.json();
+        
+        initialITB = data.itb || 0.0;
+        currentPlannerITB = initialITB;
+        manualTransfersCount = 0;
+
+        const importedPicks = data.player_picks || [];
+        
+        const importedPlayers = importedPicks.map(pick => {
+            const pickElementId = String(pick.element);
+            
+            const match = allPlayers.find(p => {
+                const pId = String(p.id || p.player_id || p.element_id || '');
+                return pId === pickElementId;
+            });
+
+            if (match) {
+                return { 
+                    ...match, 
+                    is_captain: pick.is_captain, 
+                    pick_position: pick.position 
+                };
+            } else {
+                return null;
+            }
+        }).filter(Boolean);
+
+        pitchEl.innerHTML = '';
+        benchEl.innerHTML = '';
+
+        if (importedPlayers.length === 0) {
+            pitchEl.innerHTML = '<div class="text-center text-amber-400 font-bold py-16">Imported team data, but player IDs could not be mapped to active dataset.</div>';
+            return;
         }
-    } else if (target === 'recommended') {
-        pageRecDiv.classList.remove('hidden');
-        if (tabRecBtn) {
-            tabRecBtn.style.setProperty('background-color', '#00ff85', 'important');
-            tabRecBtn.style.setProperty('color', '#1e0b30', 'important');
-        }
-        triggerRecommendationLoad();
+
+        importedPlannerSquad = importedPlayers;
+        originalPlannerSnapshot = JSON.parse(JSON.stringify(importedPlayers));
+        
+        renderPlannerPitch();
+        recalculatePlannerMetrics();
+        generateTransferRoadmap();
+
+    } catch (err) {
+        pitchEl.innerHTML = `<div class="text-center text-red-400 font-bold py-16">${err.message}</div>`;
+        console.error("Planner Import Error:", err);
     }
 }
 
-// Bind navigation events
-if (tabHomeBtn) tabHomeBtn.onclick = () => switchView('home');
-if (navLogo) navLogo.onclick = () => switchView('home');
-if (ctaBuilder) ctaBuilder.onclick = () => switchView('builder');
-if (ctaRec) ctaRec.onclick = () => switchView('recommended');
-if (tabBuilderBtn) tabBuilderBtn.onclick = () => switchView('builder');
-if (tabRecBtn) tabRecBtn.onclick = () => switchView('recommended');
+window.importPlannerTeam = importPlannerTeam;
 
-// Helper function for loading AI recommendations
+/**
+ * AI RECOMMENDATION LOADER (PAGE 2)
+ */
 async function triggerRecommendationLoad() {
     const aiPitchEl = document.getElementById('ai-pitch');
     const aiBenchEl = document.getElementById('ai-bench');
@@ -608,7 +836,7 @@ async function triggerRecommendationLoad() {
         aiBenchEl.innerHTML = '';
 
         if (document.getElementById('ai-cost')) {
-            document.exit = document.getElementById('ai-cost').innerText = `£${(data.total_cost || 0).toFixed(1)}m`;
+            document.getElementById('ai-cost').innerText = `£${(data.total_cost || 0).toFixed(1)}m`;
         }
         if (document.getElementById('ai-pts')) {
             document.getElementById('ai-pts').innerText = `${(data.total_predicted_pts || 0).toFixed(1)} Pts`;
@@ -619,7 +847,7 @@ async function triggerRecommendationLoad() {
             row.className = "pos-row-lg";
             
             lineup.filter(x => x.pos_label === pos).forEach(player => {
-                const card = createCard(player, true);
+                const card = createCard(player, true, false);
                 row.appendChild(card);
             });
             
@@ -629,7 +857,7 @@ async function triggerRecommendationLoad() {
         });
 
         bench.forEach(player => {
-            const card = createCard(player, true);
+            const card = createCard(player, true, false);
             aiBenchEl.appendChild(card);
         });
 
@@ -639,7 +867,133 @@ async function triggerRecommendationLoad() {
     }
 }
 
-// Default to Home view on initial load
+/**
+ * GENERATE AI TRANSFER ROADMAP FOR PLANNER
+ */
+async function generateTransferRoadmap() {
+    const roadmapEl = document.getElementById('planner-roadmap');
+    if (!roadmapEl) return;
+
+    roadmapEl.innerHTML = '<div class="text-center text-purple-300 font-bold py-8 animate-pulse">Calculating optimal AI transfer suggestion...</div>';
+
+    try {
+        const res = await fetch('/api/recommendation');
+        const aiData = await res.json();
+        
+        const fullTargetSquad = [...(aiData.lineup || []), ...(aiData.bench || [])];
+        const currentNames = importedPlannerSquad.map(p => p.name);
+
+        const potentialOuts = [...importedPlannerSquad].sort((a, b) => (a.predicted || 0) - (b.predicted || 0));
+        let html = '<div class="flex flex-col gap-3 w-full text-left">';
+
+        for (const transferOut of potentialOuts) {
+            const outPrice = parseFloat(transferOut.display_price || 4.5);
+            const maxAffordablePrice = outPrice + currentPlannerITB;
+
+            const validMatches = fullTargetSquad.filter(p => {
+                const inPrice = parseFloat(p.display_price || 4.5);
+                return (p.pos_label === transferOut.pos_label) && !currentNames.includes(p.name) && (inPrice <= maxAffordablePrice);
+            });
+
+            if (validMatches.length > 0) {
+                validMatches.sort((a, b) => (b.predicted || 0) - (a.predicted || 0));
+                const transferIn = validMatches[0];
+                const inPrice = parseFloat(transferIn.display_price || 4.5);
+
+                html += `
+                    <div class="bg-purple-900/40 border border-purple-700/50 p-3 rounded-xl flex flex-col gap-2">
+                        <div class="flex justify-between items-center">
+                            <span class="text-[10px] text-purple-300 font-bold uppercase">Priority AI Suggestion</span>
+                            <span class="bg-purple-900/80 text-emerald-400 text-[9px] font-black px-1.5 py-0.5 rounded border border-purple-700/50">${transferOut.pos_label} Swap</span>
+                        </div>
+                        <div class="flex items-center justify-between text-xs">
+                            <span class="text-red-400 font-bold">OUT: ${transferOut.name} (£${outPrice}m)</span>
+                            <span class="text-purple-400">➔</span>
+                            <span class="text-emerald-400 font-bold">IN: ${transferIn.name} (£${transferIn.display_price}m)</span>
+                        </div>
+                        <div class="text-[10px] text-purple-300/80 text-right">
+                            Remaining ITB: £${(maxAffordablePrice - inPrice).toFixed(1)}m
+                        </div>
+                    </div>
+                `;
+
+                break;
+            }
+        }
+
+        html += '</div>';
+        roadmapEl.innerHTML = html;
+
+    } catch (err) {
+        roadmapEl.innerHTML = `<div class="text-red-400 text-center py-4">${err.message}</div>`;
+    }
+}
+
+// --- MULTI-PAGE ROUTER & NAVIGATION ENGINE ---
+const tabHomeBtn = document.getElementById('tab-home');
+const tabBuilderBtn = document.getElementById('tab-builder');
+const tabRecBtn = document.getElementById('tab-recommended');
+const tabPlannerBtn = document.getElementById('tab-planner');
+const navLogo = document.getElementById('nav-logo');
+const ctaBuilder = document.getElementById('cta-builder');
+const ctaRec = document.getElementById('cta-recommendation');
+
+const pageHomeDiv = document.getElementById('page-home');
+const pageBuilderDiv = document.getElementById('page-builder');
+const pageRecDiv = document.getElementById('page-recommended');
+const pagePlannerDiv = document.getElementById('page-planner');
+
+function switchView(target) {
+    if (!pageHomeDiv || !pageBuilderDiv || !pageRecDiv || !pagePlannerDiv) return;
+
+    pageHomeDiv.classList.add('hidden');
+    pageBuilderDiv.classList.add('hidden');
+    pageRecDiv.classList.add('hidden');
+    pagePlannerDiv.classList.add('hidden');
+
+    [tabHomeBtn, tabBuilderBtn, tabRecBtn, tabPlannerBtn].forEach(btn => {
+        if (btn) {
+            btn.style.background = 'transparent';
+            btn.style.setProperty('color', '#d8b4fe', 'important');
+        }
+    });
+
+    if (target === 'home') {
+        pageHomeDiv.classList.remove('hidden');
+        if (tabHomeBtn) {
+            tabHomeBtn.style.setProperty('background-color', '#00ff85', 'important');
+            tabHomeBtn.style.setProperty('color', '#1e0b30', 'important');
+        }
+    } else if (target === 'builder') {
+        pageBuilderDiv.classList.remove('hidden');
+        if (tabBuilderBtn) {
+            tabBuilderBtn.style.setProperty('background-color', '#00ff85', 'important');
+            tabBuilderBtn.style.setProperty('color', '#1e0b30', 'important');
+        }
+    } else if (target === 'recommended') {
+        pageRecDiv.classList.remove('hidden');
+        if (tabRecBtn) {
+            tabRecBtn.style.setProperty('background-color', '#00ff85', 'important');
+            tabRecBtn.style.setProperty('color', '#1e0b30', 'important');
+        }
+        triggerRecommendationLoad();
+    } else if (target === 'planner') {
+        pagePlannerDiv.classList.remove('hidden');
+        if (tabPlannerBtn) {
+            tabPlannerBtn.style.setProperty('background-color', '#00ff85', 'important');
+            tabPlannerBtn.style.setProperty('color', '#1e0b30', 'important');
+        }
+    }
+}
+
+if (tabHomeBtn) tabHomeBtn.onclick = () => switchView('home');
+if (navLogo) navLogo.onclick = () => switchView('home');
+if (ctaBuilder) ctaBuilder.onclick = () => switchView('builder');
+if (ctaRec) ctaRec.onclick = () => switchView('recommended');
+if (tabBuilderBtn) tabBuilderBtn.onclick = () => switchView('builder');
+if (tabRecBtn) tabRecBtn.onclick = () => switchView('recommended');
+if (tabPlannerBtn) tabPlannerBtn.onclick = () => switchView('planner');
+
 window.addEventListener('DOMContentLoaded', () => {
     switchView('home');
 });
