@@ -15,7 +15,7 @@ The platform uses historical player and fixture data to estimate expected points
 
 A Ridge Regression model generates player-level forecasts using 49 engineered features covering recent performance, expected goals and assists, playing time, fixture context, team strength, opponent strength, availability and FPL metrics.
 
-The resulting forecasts are passed to a PuLP mixed-integer optimization model that selects a 15-player squad, starting XI and captain while satisfying FPL budget, positional, formation and club constraints.
+The resulting forecasts are passed to a PuLP mixed-integer optimization model that selects a 15-player squad, starting XI and captain while satisfying FPL budget, positional, formation and club constraints
 
 ---
 
