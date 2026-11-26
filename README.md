@@ -62,6 +62,16 @@ All rolling player and team features are shifted so that only information availa
 
 ---
 
+## Model Validation
+
+Seven regression models were compared using chronological validation, with **Ridge Regression** selected for the production pipeline.
+
+On **763 unseen 2026/27 player-gameweek observations**, Ridge achieved an MAE of **2.217** and RMSE of **2.901**, improving on a historical points-per-game baseline by **11.3%** and **10.9%**, respectively.
+
+The completed pipeline was also tested prospectively on GW9 and GW10 using predictions frozen before each gameweek. These live tests are used alongside MAE/RMSE to evaluate both forecasting quality and the system's ability to identify high-potential players for squad optimization.
+
+---
+
 ## Squad Optimization
 
 Player forecasts are passed to a **PuLP mixed-integer linear programming (MILP)** optimizer.
